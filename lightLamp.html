@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>3D Lamp</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0a0a0f; overflow: hidden; font-family: sans-serif; }
+    canvas { display: block; }
+    #controls {
+      position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 16px; align-items: center;
+      background: rgba(255,255,255,0.07); backdrop-filter: blur(10px);
+      padding: 14px 28px; border-radius: 50px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    button {
+      background: rgba(255,200,80,0.15); border: 1px solid rgba(255,200,80,0.4);
+      color: #ffc850; padding: 8px 22px; border-radius: 30px;
+      cursor: pointer; font-size: 14px; letter-spacing: 0.5px;
+      transition: all 0.2s;
+    }
+    button:hover { background: rgba(255,200,80,0.3); }
+    label { color: rgba(255,255,255,0.6); font-size: 13px; }
+    input[type=range] { width: 110px; accent-color: #ffc850; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <button id="toggleBtn">💡 Turn Off</button>
+    <label>Brightness</label>
+    <input type="range" id="brightness" min="0.1" max="3" step="0.05" value="1.5" />
+    <label>Color</label>
+    <input type="color" id="colorPicker" value="#ffcc44" style="cursor:pointer; width:36px; height:36px; border-radius:50%; border:2px solid rgba(255,255,255,0.2); background:none;" />
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
+    camera.position.set(0, 3, 9);
+    camera.lookAt(0, 1, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    // Ambient
+    const ambient = new THREE.AmbientLight(0x111122, 0.4);
+    scene.add(ambient);
+
+    // Lamp point light
+    const lampLight = new THREE.PointLight(0xffcc44, 1.5, 20);
+    lampLight.position.set(0, 2.5, 0);
+    lampLight.castShadow = true;
+    lampLight.shadow.mapSize.set(1024, 1024);
+    scene.add(lampLight);
+
+    // Glow sphere inside shade
+    const glowGeo = new THREE.SphereGeometry(0.18, 16, 16);
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffee88 });
+    const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+    glowMesh.position.set(0, 2.45, 0);
+    scene.add(glowMesh);
+
+    // Shade (cone)
+    const shadeGeo = new THREE.ConeGeometry(0.9, 0.75, 32, 1, true);
+    const shadeMat = new THREE.MeshStandardMaterial({
+      color: 0xd4a843, side: THREE.DoubleSide,
+      metalness: 0.1, roughness: 0.7
+    });
+    const shade = new THREE.Mesh(shadeGeo, shadeMat);
+    shade.position.set(0, 2.8, 0);
+    shade.castShadow = true;
+    scene.add(shade);
+
+    // Shade rim ring
+    const rimGeo = new THREE.TorusGeometry(0.91, 0.03, 8, 40);
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x8b6914, metalness: 0.6, roughness: 0.4 });
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(0, 2.43, 0);
+    rim.rotation.x = Math.PI / 2;
+    scene.add(rim);
+
+    // Top cap
+    const capGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.08, 20);
+    const cap = new THREE.Mesh(capGeo, rimMat);
+    cap.position.set(0, 3.16, 0);
+    scene.add(cap);
+
+    // Pole
+    const poleGeo = new THREE.CylinderGeometry(0.045, 0.055, 3.5, 16);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, metalness: 0.8, roughness: 0.3 });
+    const pole = new THREE.Mesh(poleGeo, poleMat);
+    pole.position.set(0, 1.4, 0);
+    pole.castShadow = true;
+    scene.add(pole);
+
+    // Base disc
+    const baseGeo = new THREE.CylinderGeometry(0.7, 0.85, 0.12, 32);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.7, roughness: 0.4 });
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.set(0, -0.35, 0);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    scene.add(base);
+
+    // Base ring detail
+    const bRingGeo = new THREE.TorusGeometry(0.72, 0.04, 8, 40);
+    const bRing = new THREE.Mesh(bRingGeo, rimMat);
+    bRing.position.set(0, -0.29, 0);
+    bRing.rotation.x = Math.PI / 2;
+    scene.add(bRing);
+
+    // Floor
+    const floorGeo = new THREE.PlaneGeometry(22, 22);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x111118, roughness: 0.9, metalness: 0.0 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.41;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Back wall
+    const wallGeo = new THREE.PlaneGeometry(22, 14);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0d0d16, roughness: 1 });
+    const wall = new THREE.Mesh(wallGeo, wallMat);
+    wall.position.set(0, 5, -6);
+    wall.receiveShadow = true;
+    scene.add(wall);
+
+    // State
+    let isOn = true;
+    let lampColor = new THREE.Color(0xffcc44);
+
+    function setLampColor(hex) {
+      lampColor = new THREE.Color(hex);
+      lampLight.color.set(lampColor);
+      glowMat.color.set(lampColor);
+      shade.material.color.set(lampColor.clone().lerp(new THREE.Color(0x8b6914), 0.5));
+    }
+
+    function toggleLamp() {
+      isOn = !isOn;
+      lampLight.intensity = isOn ? parseFloat(document.getElementById('brightness').value) : 0;
+      glowMesh.visible = isOn;
+      document.getElementById('toggleBtn').textContent = isOn ? '💡 Turn Off' : '🌑 Turn On';
+    }
+
+    document.getElementById('toggleBtn').addEventListener('click', toggleLamp);
+
+    document.getElementById('brightness').addEventListener('input', function() {
+      if (isOn) lampLight.intensity = parseFloat(this.value);
+    });
+
+    document.getElementById('colorPicker').addEventListener('input', function() {
+      setLampColor(this.value);
+    });
+
+    // Mouse rotate
+    let mouseX = 0;
+    document.addEventListener('mousemove', e => {
+      mouseX = (e.clientX / innerWidth - 0.5) * 2;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      camera.position.x += (mouseX * 3 - camera.position.x) * 0.04;
+      camera.lookAt(0, 1.5, 0);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
